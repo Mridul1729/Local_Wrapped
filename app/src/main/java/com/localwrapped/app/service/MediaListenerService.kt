@@ -6,18 +6,23 @@ import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import com.localwrapped.app.data.AppDatabase
+import com.localwrapped.app.data.PlayDao
 import com.localwrapped.app.data.PlayEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
  * Watches every media session on the phone (LastWave, YouTube Music, Spotify...)
- * and logs a play once a track has been listened to for 30+ seconds.
+ * and logs a play as soon as a track has been listened to for 30 seconds.
  * Needs "Notification access" to be granted by the user.
  */
 class MediaListenerService : NotificationListenerService() {
@@ -26,6 +31,7 @@ class MediaListenerService : NotificationListenerService() {
     private val trackers = mutableMapOf<MediaSession.Token, SessionTracker>()
     private var sessionManager: MediaSessionManager? = null
     private val componentName by lazy { ComponentName(this, MediaListenerService::class.java) }
+    private val dao: PlayDao by lazy { AppDatabase.get(applicationContext).playDao() }
 
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -64,27 +70,31 @@ class MediaListenerService : NotificationListenerService() {
     private fun refresh(controllers: List<MediaController>) {
         val activeTokens = controllers.map { it.sessionToken }.toSet()
 
-        // Drop sessions that went away.
         val gone = trackers.keys.filter { it !in activeTokens }
         gone.forEach { trackers.remove(it)?.stop() }
 
-        // Start tracking new ones (ignoring ourselves).
         controllers.forEach { controller ->
             if (controller.packageName == packageName) return@forEach
             if (controller.sessionToken !in trackers) {
-                trackers[controller.sessionToken] = SessionTracker(controller) { event ->
-                    scope.launch { AppDatabase.get(applicationContext).playDao().insert(event) }
-                }
+                trackers[controller.sessionToken] = SessionTracker(controller, scope, dao)
             }
         }
     }
 }
 
-/** Tracks listening time for one media session and emits a PlayEvent per finished track. */
+/**
+ * Tracks listening time for one media session.
+ * A play is saved the moment 30s of real listening is reached; when the track
+ * ends or changes, the saved row is updated with the final listened time.
+ */
 private class SessionTracker(
     private val controller: MediaController,
-    private val onFinished: (PlayEvent) -> Unit,
+    private val scope: CoroutineScope,
+    private val dao: PlayDao,
 ) : MediaController.Callback() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val checkRunnable = Runnable { maybeLog() }
 
     private var key: String? = null
     private var title = ""
@@ -97,10 +107,44 @@ private class SessionTracker(
     private var playingSince = 0L
     private var listenedMs = 0L
 
+    private var logged = false
+    private var rowId: Deferred<Long>? = null
+
     init {
         controller.registerCallback(this)
         onPlaybackStateChanged(controller.playbackState)
         onMetadataChanged(controller.metadata)
+    }
+
+    private fun currentListened(): Long =
+        listenedMs + if (playing && playingSince > 0L) System.currentTimeMillis() - playingSince else 0L
+
+    private fun scheduleCheck() {
+        handler.removeCallbacks(checkRunnable)
+        if (key != null && !logged && playing) {
+            val wait = (MIN_LISTEN_MS - currentListened()).coerceAtLeast(0L)
+            handler.postDelayed(checkRunnable, wait)
+        }
+    }
+
+    private fun maybeLog() {
+        if (key == null || logged || !playing) return
+        val listened = currentListened()
+        if (listened < MIN_LISTEN_MS) {
+            scheduleCheck()
+            return
+        }
+        logged = true
+        val event = PlayEvent(
+            title = title,
+            artist = artist,
+            album = album,
+            sourcePackage = controller.packageName,
+            startedAt = startedAt,
+            listenedMs = listened,
+            durationMs = durationMs,
+        )
+        rowId = scope.async { dao.insert(event) }
     }
 
     override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -125,7 +169,10 @@ private class SessionTracker(
         durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
         startedAt = System.currentTimeMillis()
         listenedMs = 0L
+        logged = false
+        rowId = null
         playingSince = if (playing) System.currentTimeMillis() else 0L
+        scheduleCheck()
     }
 
     override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -138,6 +185,7 @@ private class SessionTracker(
             playingSince = 0L
         }
         playing = nowPlaying
+        scheduleCheck()
     }
 
     override fun onSessionDestroyed() {
@@ -153,26 +201,22 @@ private class SessionTracker(
     }
 
     private fun finish() {
+        handler.removeCallbacks(checkRunnable)
         if (key == null) return
-        if (playing && playingSince > 0L) {
-            listenedMs += System.currentTimeMillis() - playingSince
-        }
-        if (listenedMs >= MIN_LISTEN_MS) {
-            onFinished(
-                PlayEvent(
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    sourcePackage = controller.packageName,
-                    startedAt = startedAt,
-                    listenedMs = listenedMs,
-                    durationMs = durationMs,
-                )
-            )
+        val finalListened = currentListened()
+        val pending = rowId
+        if (logged && pending != null) {
+            // Update the already-saved row with the final listened time.
+            scope.launch {
+                val id = pending.await()
+                dao.updateListened(id, finalListened)
+            }
         }
         key = null
         listenedMs = 0L
         playingSince = 0L
+        logged = false
+        rowId = null
     }
 
     private companion object {

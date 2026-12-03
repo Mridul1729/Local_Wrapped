@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.LocalWrapped" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.LocalWrapped" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0B0B1E</item>
+        <item name="android:navigationBarColor">#15153A</item>
+        <item name="android:windowBackground">#0B0B1E</item>
+    </style>
 </resources>

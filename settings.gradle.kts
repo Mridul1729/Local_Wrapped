@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "LocalWrapped"
+rootProject.name = "Phases"
 include(":app")

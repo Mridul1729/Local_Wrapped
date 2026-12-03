@@ -11,10 +11,16 @@ data class TopArtist(val artist: String, val plays: Int)
 @Dao
 interface PlayDao {
     @Insert
-    suspend fun insert(event: PlayEvent)
+    suspend fun insert(event: PlayEvent): Long
+
+    @Query("UPDATE plays SET listenedMs = :ms WHERE id = :id")
+    suspend fun updateListened(id: Long, ms: Long)
 
     @Query("SELECT * FROM plays ORDER BY startedAt DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<PlayEvent>>
+
+    @Query("SELECT * FROM plays ORDER BY startedAt ASC")
+    fun all(): Flow<List<PlayEvent>>
 
     @Query("SELECT COUNT(*) FROM plays")
     fun totalPlays(): Flow<Int>
