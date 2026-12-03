@@ -1,5 +1,6 @@
 package com.localwrapped.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ private val gradients = listOf(
     listOf(Color(0xFF3B1E7A), Color(0xFF0B0B1E)),
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WrappedScreen(stats: WrappedStats?, onShare: () -> Unit) {
     if (stats == null || stats.totalPlays < 3) {
