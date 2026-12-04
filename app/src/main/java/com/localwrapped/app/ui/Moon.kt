@@ -29,3 +29,11 @@ fun Moon(lit: Float, modifier: Modifier = Modifier, diameter: Dp = 120.dp) {
         drawPath(crescent, PhasesGold)
     }
 }
+
+fun moonPhaseName(lit: Float): String = when {
+    lit <= 0f -> "New Moon"
+    lit < 0.34f -> "Waxing Crescent"
+    lit < 0.67f -> "First Quarter"
+    lit < 1f -> "Waxing Gibbous"
+    else -> "Full Moon"
+}

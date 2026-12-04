@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationManagerCompat
-import com.localwrapped.app.share.ShareCard
 import com.localwrapped.app.ui.PhasesApp
 import com.localwrapped.app.ui.PhasesTheme
 
@@ -26,7 +25,6 @@ class MainActivity : ComponentActivity() {
                     onGrant = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
-                    onShare = { stats -> ShareCard.share(this, stats) },
                 )
             }
         }

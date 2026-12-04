@@ -7,11 +7,18 @@ import kotlinx.coroutines.flow.Flow
 
 data class TopTrack(val title: String, val artist: String, val plays: Int)
 data class TopArtist(val artist: String, val plays: Int)
+data class ImportKey(val startedAt: Long, val title: String)
 
 @Dao
 interface PlayDao {
     @Insert
     suspend fun insert(event: PlayEvent): Long
+
+    @Insert
+    suspend fun insertAll(events: List<PlayEvent>)
+
+    @Query("SELECT startedAt, title FROM plays WHERE sourcePackage = :src")
+    suspend fun importKeys(src: String): List<ImportKey>
 
     @Query("UPDATE plays SET listenedMs = :ms WHERE id = :id")
     suspend fun updateListened(id: Long, ms: Long)
