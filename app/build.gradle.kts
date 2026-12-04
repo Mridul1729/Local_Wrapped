@@ -12,8 +12,19 @@ android {
         applicationId = "com.localwrapped.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.4.0"
+    }
+
+    // Fixed signing key: every build is signed the same way, so Android can UPDATE the app
+    // instead of demanding an uninstall. (Test key. Make a private one before a public release.)
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("phases-test.keystore")
+            storePassword = "android"
+            keyAlias = "phases"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

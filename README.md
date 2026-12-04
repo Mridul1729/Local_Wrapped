@@ -23,3 +23,8 @@ If plays stop being logged after a while, set the app's battery usage to
 - **Wrapped**: swipeable story cards; the moon advances one phase per card.
 - **Share**: 4 share-card designs, sent straight to Instagram Stories, WhatsApp, Snapchat or any app.
 - **Import**: Spotify (extended or account data), YouTube Music (Google Takeout) and CSV (Last.fm etc.).
+
+## Updating without uninstalling
+Builds are signed with the fixed key `app/phases-test.keystore` (keep that file in the repo!),
+and versionCode grows with every GitHub build, so new APKs install over the old app.
+The very first time you move to this key you must uninstall once. After that, updates just work.
