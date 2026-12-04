@@ -5,12 +5,13 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationManagerCompat
 import com.localwrapped.app.ui.PhasesApp
-import com.localwrapped.app.ui.PhasesTheme
+import com.localwrapped.app.ui.PhasesFonts
 
 class MainActivity : ComponentActivity() {
 
@@ -18,15 +19,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PhasesFonts.init(this)
+        enableEdgeToEdge()
         setContent {
-            PhasesTheme {
-                PhasesApp(
-                    listenerEnabled = listenerEnabled,
-                    onGrant = {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    },
-                )
-            }
+            PhasesApp(
+                listenerEnabled = listenerEnabled,
+                onGrant = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            )
         }
     }
 

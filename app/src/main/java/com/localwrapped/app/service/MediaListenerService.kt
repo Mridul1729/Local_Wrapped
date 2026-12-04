@@ -173,6 +173,7 @@ private class SessionTracker(
         rowId = null
         playingSince = if (playing) System.currentTimeMillis() else 0L
         scheduleCheck()
+        publishNow()
     }
 
     override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -186,14 +187,21 @@ private class SessionTracker(
         }
         playing = nowPlaying
         scheduleCheck()
+        publishNow()
+    }
+
+    private fun publishNow() {
+        if (key != null) NowPlaying.state.value = NowTrack(title, artist, playing)
     }
 
     override fun onSessionDestroyed() {
         finish()
+        NowPlaying.state.value = null
     }
 
     fun stop() {
         finish()
+        NowPlaying.state.value = null
         try {
             controller.unregisterCallback(this)
         } catch (_: Exception) {

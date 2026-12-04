@@ -15,6 +15,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Download fonts (Playfair Display, Raleway, Source Code Pro)
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          base=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fL "$base/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf" -o app/src/main/assets/fonts/playfair.ttf || echo "playfair download failed, using system serif"
+          curl -fL "$base/raleway/Raleway%5Bwght%5D.ttf" -o app/src/main/assets/fonts/raleway.ttf || echo "raleway download failed, using system sans"
+          curl -fL "$base/sourcecodepro/SourceCodePro%5Bwght%5D.ttf" -o app/src/main/assets/fonts/sourcecode.ttf || echo "source code download failed, using system mono"
+          ls -la app/src/main/assets/fonts
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
