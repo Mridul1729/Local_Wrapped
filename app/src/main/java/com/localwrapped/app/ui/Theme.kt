@@ -27,18 +27,18 @@ data class PhasesPalette(
 
 val LightPalette = PhasesPalette(
     dark = false,
-    bgBase = Color(0xFFFFF8F7),
-    blobA = Color(0xFFF7C6CE),
-    blobB = Color(0xFFBDEFE8),
+    bgBase = Color(0xFFEBDADC),
+    blobA = Color(0xFFDDA3AF),
+    blobB = Color(0xFF8FCFC6),
     primary = Color(0xFF780026),
     onPrimary = Color.White,
     accent = Color(0xFF006A63),
     text = Color(0xFF2B1517),
-    muted = Color(0xFF8C7072),
-    card = Color.White.copy(alpha = 0.80f),
-    cardBorder = Color.White.copy(alpha = 0.95f),
-    cardInner = Color(0xFFFFE9EA).copy(alpha = 0.90f),
-    navBg = Color.White.copy(alpha = 0.92f),
+    muted = Color(0xFF7A5F62),
+    card = Color.White.copy(alpha = 0.52f),
+    cardBorder = Color.White.copy(alpha = 0.70f),
+    cardInner = Color(0xFFF3D3D7).copy(alpha = 0.75f),
+    navBg = Color(0xFFF4E6E7).copy(alpha = 0.94f),
 )
 
 val DarkPalette = PhasesPalette(

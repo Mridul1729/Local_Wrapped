@@ -20,6 +20,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.localwrapped.app.stats.WrappedStats
 import com.localwrapped.app.stats.fmtInt
+import com.localwrapped.app.data.ArtStore
 import com.localwrapped.app.ui.ArtColors
 import com.localwrapped.app.ui.PhasesFonts
 import java.io.File
@@ -30,6 +31,9 @@ enum class Template(val tag: String, val title: String, val width: Int, val heig
     AURA("Template 01 · 9:16 Story", "Moon Phase Aura", 1080, 1920),
     ORBIT("Template 02 · 4:5 Feed", "Top Artists Orbit", 1080, 1350),
     MINIMAL("Template 03 · Minimal", "Midnight Telemetry", 1080, 1080),
+    SIGNATURE("Template 04 · 9:16 Story", "Signature Track", 1080, 1920),
+    ROTATION("Template 05 · 4:5 Feed", "Top Rotation", 1080, 1350),
+    CLOCK("Template 06 · Square", "Listening Clock", 1080, 1080),
 }
 
 enum class ShareTarget { INSTAGRAM_STORY, WHATSAPP, SNAPCHAT, OTHER }
@@ -52,7 +56,7 @@ object ShareCard {
     // ------------------------------------------------------------ sharing
 
     fun shareTo(context: Context, stats: WrappedStats, template: Template, period: String, target: ShareTarget) {
-        var bitmap = render(stats, template, period, 1f)
+        var bitmap = render(stats, template, period, 1f, context)
         // Story targets want 9:16, so place shorter cards on a matching backdrop.
         if (target != ShareTarget.OTHER && template.height < 1920) bitmap = onStoryCanvas(bitmap, template)
 
@@ -125,7 +129,7 @@ object ShareCard {
 
     // ---------------------------------------------------------- rendering
 
-    fun render(s: WrappedStats, template: Template, period: String, scale: Float = 1f): Bitmap {
+    fun render(s: WrappedStats, template: Template, period: String, scale: Float = 1f, ctx: Context? = null): Bitmap {
         val bmp = Bitmap.createBitmap(
             (template.width * scale).toInt(), (template.height * scale).toInt(), Bitmap.Config.ARGB_8888
         )
@@ -133,8 +137,11 @@ object ShareCard {
         c.scale(scale, scale)
         when (template) {
             Template.AURA -> aura(c, s, period)
-            Template.ORBIT -> orbit(c, s, period)
+            Template.ORBIT -> orbit(c, s, period, ctx)
             Template.MINIMAL -> minimal(c, s)
+            Template.SIGNATURE -> signature(c, s, ctx)
+            Template.ROTATION -> rotation(c, s, period, ctx)
+            Template.CLOCK -> clock(c, s)
         }
         return bmp
     }
@@ -162,9 +169,9 @@ object ShareCard {
         text(c, "Stored privately on my phone", 540f, 1830f, 32f, Color.argb(190, 255, 178, 186), PhasesFonts.bodyTypeface(false), Paint.Align.CENTER, 900f)
     }
 
-    private fun orbit(c: Canvas, s: WrappedStats, period: String) {
+    private fun orbit(c: Canvas, s: WrappedStats, period: String, ctx: Context?) {
         val bg = Paint().apply {
-            shader = LinearGradient(0f, 0f, 0f, 1350f, Color.parseColor("#FFE9EA"), Color.parseColor("#FFF8F7"), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 0f, 1350f, Color.parseColor("#F1D5D9"), Color.parseColor("#F7E7E8"), Shader.TileMode.CLAMP)
         }
         c.drawRect(0f, 0f, 1080f, 1350f, bg)
         blob(c, 120f, 1250f, 600f, Color.argb(130, 189, 239, 232))
@@ -173,14 +180,14 @@ object ShareCard {
         text(c, "Phases Vault", 1000f, 140f, 34f, BURGUNDY, PhasesFonts.bodyTypeface(true), Paint.Align.RIGHT, 340f)
 
         val panel = RectF(50f, 240f, 1030f, 1190f)
-        c.drawRoundRect(panel, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(205, 255, 255, 255) })
+        c.drawRoundRect(panel, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(175, 255, 255, 255) })
         c.drawRoundRect(panel, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.parseColor("#E0BEC1")
         })
         s.topArtists.take(5).forEachIndexed { i, r ->
             val top = 275f + i * 180f
             text(c, "0${i + 1}", 100f, top + 95f, 34f, MUTED, PhasesFonts.monoTypeface(), Paint.Align.LEFT, 80f)
-            artTile(c, 185f, top + 8f, 130f, r.name)
+            artTile(c, 185f, top + 8f, 130f, r.name, r.name, ctx, true)
             text(c, r.name, 345f, top + 92f, 52f, Color.parseColor("#2B1517"), PhasesFonts.bodyTypeface(true), Paint.Align.LEFT, 450f)
             text(c, "${fmtInt(r.minutes)}m", 1000f, top + 92f, 40f, BURGUNDY, PhasesFonts.monoTypeface(), Paint.Align.RIGHT, 200f)
         }
@@ -189,7 +196,7 @@ object ShareCard {
 
     private fun minimal(c: Canvas, s: WrappedStats) {
         val bg = Paint().apply {
-            shader = LinearGradient(0f, 0f, 1080f, 1080f, Color.parseColor("#DDF8F4"), Color.parseColor("#99EFE5"), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 1080f, 1080f, Color.parseColor("#BFE6E0"), Color.parseColor("#86D6CB"), Shader.TileMode.CLAMP)
         }
         c.drawRect(0f, 0f, 1080f, 1080f, bg)
         blob(c, 960f, 120f, 520f, Color.argb(120, 255, 255, 255))
@@ -249,14 +256,122 @@ object ShareCard {
         })
     }
 
-    private fun artTile(c: Canvas, x: Float, y: Float, size: Float, name: String) {
-        val (a, b) = ArtColors.pair(name)
+    private fun artTile(c: Canvas, x: Float, y: Float, size: Float, name: String, sub: String, ctx: Context?, artistOnly: Boolean = false) =
+        drawCover(c, ctx, x, y, size, name, sub, artistOnly, size / 4f)
+
+    /** Draws the saved cover if we have one, otherwise a coloured tile with the first letter. */
+    private fun drawCover(
+        c: Canvas, ctx: Context?, x: Float, y: Float, size: Float,
+        title: String, sub: String, artistOnly: Boolean, radius: Float,
+    ) {
         val rect = RectF(x, y, x + size, y + size)
-        c.drawRoundRect(rect, size / 4f, size / 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(x, y, x + size, y + size, a, b, Shader.TileMode.CLAMP)
+        val bmp = if (ctx != null) ArtStore.loadRaw(ctx, title, sub, artistOnly) else null
+        if (bmp != null) {
+            val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+            val side = minOf(bmp.width, bmp.height)
+            val src = android.graphics.Rect(
+                (bmp.width - side) / 2, (bmp.height - side) / 2,
+                (bmp.width + side) / 2, (bmp.height + side) / 2,
+            )
+            c.save()
+            c.clipPath(path)
+            c.drawBitmap(bmp, src, rect, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            c.restore()
+        } else {
+            val (a, b) = ArtColors.pair(if (artistOnly) sub else title)
+            c.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(x, y, x + size, y + size, a, b, Shader.TileMode.CLAMP)
+            })
+            val letter = (if (artistOnly) sub else title).trim().take(1).uppercase()
+            text(c, letter, x + size / 2f, y + size * 0.68f, size * 0.5f,
+                Color.argb(235, 255, 255, 255), PhasesFonts.displayTypeface(), Paint.Align.CENTER, size)
+        }
+    }
+
+    private fun signature(c: Canvas, s: WrappedStats, ctx: Context?) {
+        val bg = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, 1920f, Color.parseColor("#00382A"), Color.parseColor("#00130E"), Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, 1080f, 1920f, bg)
+        blob(c, 900f, 300f, 760f, Color.argb(130, 0, 200, 170))
+        blob(c, 150f, 1650f, 800f, Color.argb(80, 255, 178, 186))
+        blob(c, 540f, 860f, 640f, Color.argb(110, 127, 229, 217))
+
+        val mint = Color.parseColor("#7FE5D9")
+        val t = s.rotation.firstOrNull()
+        text(c, "SIGNATURE TRACK", 540f, 250f, 34f, mint, PhasesFonts.bodyTypeface(true), Paint.Align.CENTER, 900f, 8f)
+        drawCover(c, ctx, 190f, 520f, 700f, t?.name ?: "-", t?.sub ?: "", false, 70f)
+        text(c, t?.name ?: "-", 540f, 1370f, 84f, Color.WHITE, PhasesFonts.displayTypeface(), Paint.Align.CENTER, 940f)
+        text(c, t?.sub ?: "", 540f, 1450f, 44f, Color.parseColor("#BFEFE9"), PhasesFonts.bodyTypeface(false), Paint.Align.CENTER, 900f)
+        text(c, "${fmtInt(t?.minutes ?: 0)} min · ${t?.count ?: 0} plays", 540f, 1540f, 40f, mint, PhasesFonts.monoTypeface(), Paint.Align.CENTER, 900f)
+        text(c, "Phases", 540f, 1780f, 54f, Color.WHITE, PhasesFonts.displayTypeface(), Paint.Align.CENTER, 400f)
+        text(c, "Stored privately on my phone", 540f, 1836f, 30f, Color.argb(190, 127, 229, 217), PhasesFonts.bodyTypeface(false), Paint.Align.CENTER, 900f)
+    }
+
+    private fun rotation(c: Canvas, s: WrappedStats, period: String, ctx: Context?) {
+        val bg = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, 1350f, Color.parseColor("#3C0014"), BURGUNDY, Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, 1080f, 1350f, bg)
+        blob(c, 950f, 150f, 650f, Color.argb(110, 255, 178, 186))
+        blob(c, 100f, 1300f, 650f, Color.argb(80, 0, 140, 125))
+
+        text(c, "Top Rotation", 80f, 170f, 100f, Color.WHITE, PhasesFonts.displayTypeface(), Paint.Align.LEFT, 700f)
+        text(c, period, 1000f, 140f, 34f, ROSE, PhasesFonts.monoTypeface(), Paint.Align.RIGHT, 300f)
+
+        val panel = RectF(50f, 240f, 1030f, 1190f)
+        c.drawRoundRect(panel, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(38, 255, 255, 255) })
+        c.drawRoundRect(panel, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.argb(70, 255, 255, 255)
         })
-        text(c, name.trim().take(1).uppercase(), x + size / 2f, y + size * 0.68f, size * 0.5f,
-            Color.argb(235, 255, 255, 255), PhasesFonts.displayTypeface(), Paint.Align.CENTER, size)
+        s.rotation.take(5).forEachIndexed { i, r ->
+            val top = 275f + i * 180f
+            text(c, "0${i + 1}", 100f, top + 95f, 34f, Color.argb(190, 255, 178, 186), PhasesFonts.monoTypeface(), Paint.Align.LEFT, 80f)
+            drawCover(c, ctx, 185f, top + 8f, 130f, r.name, r.sub, false, 32f)
+            text(c, r.name, 345f, top + 76f, 48f, Color.WHITE, PhasesFonts.bodyTypeface(true), Paint.Align.LEFT, 450f)
+            text(c, r.sub, 345f, top + 124f, 34f, Color.argb(210, 255, 217, 221), PhasesFonts.bodyTypeface(false), Paint.Align.LEFT, 450f)
+            text(c, "${fmtInt(r.minutes)}m", 1000f, top + 92f, 40f, ROSE, PhasesFonts.monoTypeface(), Paint.Align.RIGHT, 200f)
+        }
+        text(c, "Phases · Top tracks by minutes, stored on my phone", 540f, 1275f, 32f, Color.argb(190, 255, 178, 186), PhasesFonts.bodyTypeface(false), Paint.Align.CENTER, 940f)
+    }
+
+    private fun clock(c: Canvas, s: WrappedStats) {
+        val bg = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, 1080f, Color.parseColor("#140B0D"), Color.parseColor("#2A0A16"), Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, 1080f, 1080f, bg)
+        blob(c, 900f, 150f, 600f, Color.argb(90, 255, 178, 186))
+        blob(c, 120f, 1000f, 650f, Color.argb(80, 0, 140, 125))
+
+        text(c, "Listening Clock", 80f, 150f, 70f, Color.WHITE, PhasesFonts.displayTypeface(), Paint.Align.LEFT, 640f)
+        text(c, "Phases", 1000f, 150f, 48f, ROSE, PhasesFonts.displayTypeface(), Paint.Align.RIGHT, 300f)
+
+        val cx = 540f
+        val cy = 610f
+        val r0 = 190f
+        val counts = s.hourCounts
+        val max = (counts.maxOrNull() ?: 1).coerceAtLeast(1)
+        val peak = counts.indices.maxByOrNull { counts[it] } ?: 0
+        counts.forEachIndexed { h, v ->
+            val ratio = v.toFloat() / max
+            val len = 36f + ratio * 184f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (h == peak) Color.WHITE else Color.argb((90 + 150 * ratio).toInt(), 255, 178, 186)
+            }
+            c.save()
+            c.rotate(-90f + h * 15f, cx, cy)
+            c.drawRoundRect(RectF(cx + r0, cy - 9f, cx + r0 + len, cy + 9f), 9f, 9f, paint)
+            c.restore()
+        }
+        listOf(0 to "12A", 6 to "6A", 12 to "12P", 18 to "6P").forEach { (h, label) ->
+            val a = Math.toRadians((-90 + h * 15).toDouble())
+            val lx = cx + (Math.cos(a) * (r0 - 46f)).toFloat()
+            val ly = cy + (Math.sin(a) * (r0 - 46f)).toFloat() + 10f
+            text(c, label, lx, ly, 28f, ROSE, PhasesFonts.monoTypeface(), Paint.Align.CENTER, 90f)
+        }
+        text(c, "PEAK", 540f, 585f, 26f, ROSE, PhasesFonts.bodyTypeface(true), Paint.Align.CENTER, 200f, 6f)
+        text(c, s.peakTimeLabel, 540f, 640f, 46f, Color.WHITE, PhasesFonts.monoTypeface(), Paint.Align.CENTER, 200f)
+        text(c, "Busiest day: ${s.busiestDay}", 540f, 1040f, 34f, Color.parseColor("#FFD9DD"), PhasesFonts.monoTypeface(), Paint.Align.CENTER, 900f)
     }
 
     private fun text(

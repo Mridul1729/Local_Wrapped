@@ -1,6 +1,13 @@
 package com.localwrapped.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -106,6 +113,13 @@ fun PhasesIcon(kind: IconKind, tint: Color, size: Dp = 22.dp) {
 /** The dark glassy moon sphere with a glowing rim. [lit] widens the bright rim. */
 @Composable
 fun MoonOrb(lit: Float, modifier: Modifier = Modifier, diameter: Dp = 120.dp) {
+    val breathe = rememberInfiniteTransition(label = "orb")
+    val glow by breathe.animateFloat(
+        initialValue = 0.20f,
+        targetValue = 0.42f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glow",
+    )
     Canvas(modifier.size(diameter)) {
         val r = this.size.minDimension / 2f * 0.82f
         val c = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -113,7 +127,7 @@ fun MoonOrb(lit: Float, modifier: Modifier = Modifier, diameter: Dp = 120.dp) {
 
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Rose.copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(Rose.copy(alpha = glow), Color.Transparent),
                 center = c, radius = r * 1.5f,
             ),
             radius = r * 1.5f, center = c,

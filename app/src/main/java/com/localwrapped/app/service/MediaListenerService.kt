@@ -1,6 +1,9 @@
 package com.localwrapped.app.service
 
+import android.app.Notification
 import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -9,6 +12,9 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.graphics.drawable.toBitmap
+import com.localwrapped.app.data.ArtStore
 import com.localwrapped.app.data.AppDatabase
 import com.localwrapped.app.data.PlayDao
 import com.localwrapped.app.data.PlayEvent
@@ -50,6 +56,33 @@ class MediaListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val n = sbn?.notification ?: return
+        if (sbn.packageName == packageName) return
+        val extras = n.extras ?: return
+        val isMedia = n.category == Notification.CATEGORY_TRANSPORT ||
+            extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        if (!isMedia) return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) return
+        val bmp = notificationArt(n) ?: return
+        ArtStore.notePending(title, bmp)
+        val now = NowPlaying.state.value ?: return
+        if (now.title.trim().equals(title, ignoreCase = true) &&
+            !ArtStore.hasTrack(applicationContext, now.title, now.artist)
+        ) {
+            ArtStore.takePending(title)?.let { b ->
+                scope.launch { ArtStore.saveTrackArt(applicationContext, now.title, now.artist, b) }
+            }
+        }
+    }
+
+    private fun notificationArt(n: Notification): Bitmap? = try {
+        n.getLargeIcon()?.loadDrawable(this)?.toBitmap(360, 360)
+    } catch (_: Throwable) {
+        null
+    }
+
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         cleanup()
@@ -76,7 +109,7 @@ class MediaListenerService : NotificationListenerService() {
         controllers.forEach { controller ->
             if (controller.packageName == packageName) return@forEach
             if (controller.sessionToken !in trackers) {
-                trackers[controller.sessionToken] = SessionTracker(controller, scope, dao)
+                trackers[controller.sessionToken] = SessionTracker(controller, scope, dao, applicationContext)
             }
         }
     }
@@ -91,6 +124,7 @@ private class SessionTracker(
     private val controller: MediaController,
     private val scope: CoroutineScope,
     private val dao: PlayDao,
+    private val context: Context,
 ) : MediaController.Callback() {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -158,6 +192,7 @@ private class SessionTracker(
         // Players fire this repeatedly for the same song (e.g. when art loads).
         if (newKey == key) {
             durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
+            maybeSaveArt(metadata)
             return
         }
 
@@ -174,6 +209,19 @@ private class SessionTracker(
         playingSince = if (playing) System.currentTimeMillis() else 0L
         scheduleCheck()
         publishNow()
+        maybeSaveArt(metadata)
+    }
+
+    private fun maybeSaveArt(metadata: MediaMetadata) {
+        if (key == null || ArtStore.hasTrack(context, title, artist)) return
+        val bmp = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: ArtStore.takePending(title)
+            ?: return
+        val t = title
+        val a = artist
+        scope.launch { ArtStore.saveTrackArt(context, t, a, bmp) }
     }
 
     override fun onPlaybackStateChanged(state: PlaybackState?) {

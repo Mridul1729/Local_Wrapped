@@ -25,6 +25,9 @@ object PhasesFonts {
         monoTf = load(context, "fonts/sourcecode.ttf", 500)
     }
 
+    private val families = HashMap<Typeface, FontFamily>()
+    private fun fam(tf: Typeface): FontFamily = families.getOrPut(tf) { FontFamily(tf) }
+
     private fun load(context: Context, path: String, weight: Int): Typeface? = try {
         Typeface.Builder(context.assets, path)
             .setFontVariationSettings("'wght' $weight")
@@ -42,11 +45,11 @@ object PhasesFonts {
 
     // ---- for Compose
     fun display(size: Int): TextStyle =
-        displayTf?.let { TextStyle(fontFamily = FontFamily(it), fontSize = size.sp) }
+        displayTf?.let { TextStyle(fontFamily = fam(it), fontSize = size.sp) }
             ?: TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = size.sp)
 
     fun body(size: Int, bold: Boolean = false): TextStyle =
-        (if (bold) bodyBoldTf else bodyTf)?.let { TextStyle(fontFamily = FontFamily(it), fontSize = size.sp) }
+        (if (bold) bodyBoldTf else bodyTf)?.let { TextStyle(fontFamily = fam(it), fontSize = size.sp) }
             ?: TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
@@ -54,6 +57,6 @@ object PhasesFonts {
             )
 
     fun mono(size: Int): TextStyle =
-        monoTf?.let { TextStyle(fontFamily = FontFamily(it), fontSize = size.sp) }
+        monoTf?.let { TextStyle(fontFamily = fam(it), fontSize = size.sp) }
             ?: TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = size.sp)
 }

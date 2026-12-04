@@ -19,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.abs
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.localwrapped.app.stats.WrappedStats
@@ -82,7 +84,15 @@ fun StoryScreen(
             GlassCard(Modifier.weight(1f).fillMaxWidth(), corner = 32.dp, padding = 0.dp) {
                 HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                     Column(
-                        Modifier.fillMaxSize().padding(24.dp),
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val off = abs((pager.currentPage - page) + pager.currentPageOffsetFraction)
+                                alpha = 1f - off * 0.55f
+                                scaleX = 1f - off * 0.07f
+                                scaleY = 1f - off * 0.07f
+                            }
+                            .padding(24.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -117,6 +127,8 @@ fun StoryScreen(
                                 Label("Nocturnal peak")
                                 Spacer(Modifier.height(14.dp))
                                 Txt(stats.peakTimeLabel, PhasesFonts.mono(50), textAlign = TextAlign.Center, maxLines = 1)
+                                Spacer(Modifier.height(14.dp))
+                                ClockBars(stats.hourCounts, Modifier.fillMaxWidth().height(70.dp))
                                 Spacer(Modifier.height(10.dp))
                                 Txt(
                                     "${stats.nightShare}% of your plays happen after moonrise, and ${stats.lateMinutesShare}% of your minutes land after 9 PM.",
@@ -129,7 +141,7 @@ fun StoryScreen(
                                 Label("Signature track")
                                 Spacer(Modifier.height(14.dp))
                                 val t = stats.rotation.firstOrNull()
-                                ArtTile(t?.name ?: "-", 96.dp)
+                                ArtTile(t?.name ?: "-", t?.sub ?: "", 120.dp)
                                 Spacer(Modifier.height(14.dp))
                                 Txt(t?.name ?: "-", PhasesFonts.display(30), textAlign = TextAlign.Center, maxLines = 2)
                                 Txt(t?.sub ?: "", PhasesFonts.body(14), color = p.muted)

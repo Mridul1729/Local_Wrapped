@@ -4,6 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import com.localwrapped.app.Prefs
 import com.localwrapped.app.data.AppDatabase
 import com.localwrapped.app.service.NowPlaying
+import com.localwrapped.app.stats.WrappedStats
 import com.localwrapped.app.stats.computeStats
 import com.localwrapped.app.stats.filterPlays
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PhasesApp(listenerEnabled: Boolean, onGrant: () -> Unit) {
@@ -81,7 +92,9 @@ private fun PhasesRoot(dark: Boolean, onToggleTheme: () -> Unit, listenerEnabled
     val cycleHasData = remember(plays) { filterPlays(plays, 0).isNotEmpty() }
     val range = if (rangeChoice >= 0) rangeChoice else if (cycleHasData) 0 else 2
     val shown = remember(plays, range) { filterPlays(plays, range) }
-    val stats = remember(shown) { if (shown.isEmpty()) null else computeStats(shown) }
+    val stats by produceState<WrappedStats?>(initialValue = null, shown) {
+        value = withContext(Dispatchers.Default) { if (shown.isEmpty()) null else computeStats(shown) }
+    }
     val period = when (range) {
         0 -> "This Cycle"
         1 -> "$year"
@@ -107,35 +120,46 @@ private fun PhasesRoot(dark: Boolean, onToggleTheme: () -> Unit, listenerEnabled
     val chrome = !showImport && tab != 1
 
     LiquidBackground {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (chrome) Header(dark, onToggleTheme)
-            Box(Modifier.weight(1f)) {
-                when {
-                    showImport -> ImportScreen(onBack = { showImport = false })
-                    tab == 0 -> HomeScreen(
-                        stats = stats,
-                        plays = shown,
-                        userName = userName,
-                        onEditName = { editingName = true },
-                        range = range,
-                        onRange = { rangeChoice = it },
-                        year = year,
-                        now = now,
-                        listenerEnabled = listenerEnabled,
-                        onGrant = onGrant,
-                        onOpenRecap = { tab = 1 },
-                        onOpenTemplates = { tab = 2 },
-                        onOpenImport = { showImport = true },
-                    )
-                    tab == 1 -> StoryScreen(
-                        stats = stats,
-                        title = storyTitle,
-                        dark = dark,
-                        onToggleTheme = onToggleTheme,
-                        onClose = { tab = 0 },
-                        onShare = { tab = 2 },
-                    )
-                    else -> TemplatesScreen(stats, period)
+        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+                if (chrome) Header(dark, onToggleTheme)
+                val screen = if (showImport) 3 else tab
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 18 }) togetherWith
+                            fadeOut(tween(140))
+                    },
+                    label = "screen",
+                ) { key ->
+                    when (key) {
+                        3 -> ImportScreen(onBack = { showImport = false })
+                        0 -> HomeScreen(
+                            stats = stats,
+                            plays = shown,
+                            userName = userName,
+                            onEditName = { editingName = true },
+                            range = range,
+                            onRange = { rangeChoice = it },
+                            year = year,
+                            now = now,
+                            listenerEnabled = listenerEnabled,
+                            onGrant = onGrant,
+                            onOpenRecap = { tab = 1 },
+                            onOpenTemplates = { tab = 2 },
+                            onOpenImport = { showImport = true },
+                        )
+                        1 -> StoryScreen(
+                            stats = stats,
+                            title = storyTitle,
+                            dark = dark,
+                            onToggleTheme = onToggleTheme,
+                            onClose = { tab = 0 },
+                            onShare = { tab = 2 },
+                        )
+                        else -> TemplatesScreen(stats, period)
+                    }
                 }
             }
         }
@@ -147,6 +171,7 @@ private fun PhasesRoot(dark: Boolean, onToggleTheme: () -> Unit, listenerEnabled
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth(),
             )
         }
